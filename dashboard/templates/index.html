@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UAS Sesi 3 — Edge AI Image Classification</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#a855f7; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
+    .wrap { max-width:900px; margin:0 auto; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+    a.btn-link { color:#f8fafc; background:#334155; text-decoration:none; padding:8px 12px; border-radius:8px; font-size:0.85rem; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    input[type=file] { flex:1; min-width:220px; background:#0f172a; color:var(--text); border:1px solid var(--border); padding:10px; border-radius:8px; }
+    button { background:var(--accent); color:#fff; font-weight:700; border:none; padding:11px 18px; border-radius:8px; cursor:pointer; }
+    button:disabled { opacity:0.5; cursor:not-allowed; }
+    .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:0.8rem; background:#0f172a; border:1px solid var(--border); margin-right:6px; margin-bottom:6px; }
+    .badge strong { color:#c084fc; }
+    .err { color:#fecaca; background:#450a0a; border:1px solid #991b1b; padding:10px 12px; border-radius:8px; margin-top:12px; display:none; }
+    .bar-bg { background:#0f172a; border-radius:6px; height:10px; overflow:hidden; margin-top:4px; }
+    .bar-fg { background:var(--accent); height:100%; }
+    .pred-item { padding:10px 0; border-bottom:1px solid var(--border); }
+    img.preview { width:100%; max-height:360px; object-fit:contain; border-radius:8px; border:1px solid var(--border); background:#020617; margin-top:12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1 style="margin:0; font-size:1.45rem;">Edge AI Image Classification</h1>
+        <p style="margin:4px 0 0; color:#94a3b8; font-size:0.9rem;">UAS Sesi 3 — MobileNetV2 ONNX + Gateway Rate Limiting &amp; Basic Auth</p>
+      </div>
+      <a class="btn-link" href="/archive">Arsip Prediksi (Basic Auth)</a>
+    </div>
+
+    <div class="card">
+      <form id="uploadForm" class="row">
+        <input id="fileInput" type="file" accept="image/*" required />
+        <button id="submitBtn" type="submit">Klasifikasi Gambar</button>
+      </form>
+      <div id="errBox" class="err"></div>
+      <img id="previewImg" class="preview" style="display:none;" alt="Preview Foto" />
+      <div id="resultBox" style="display:none; margin-top:14px;">
+        <div id="metaBadges"></div>
+        <h3 style="margin:12px 0 6px;">Top-3 Prediksi</h3>
+        <div id="predList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("uploadForm");
+    const fileInput = document.getElementById("fileInput");
+    const submitBtn = document.getElementById("submitBtn");
+    const errBox = document.getElementById("errBox");
+    const previewImg = document.getElementById("previewImg");
+    const resultBox = document.getElementById("resultBox");
+
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files[0];
+      if (f) {
+        previewImg.src = URL.createObjectURL(f);
+        previewImg.style.display = "block";
+      }
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errBox.style.display = "none";
+      const file = fileInput.files[0];
+      if (!file) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Mengklasifikasi...";
+      try {
+        const fd = new FormData();
+        fd.append("image", file);
+        const res = await fetch("/api/classify", { method: "POST", body: fd });
+        const text = await res.text();
+        let data;
+        try { data = JSON.parse(text); } catch { throw new Error(`HTTP ${res.status}: ${text.slice(0,160)}`); }
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        const srv = data.server || {};
+        document.getElementById("metaBadges").innerHTML =
+          `<span class="badge">Inferensi: <strong>${data.inference_ms} ms</strong></span>` +
+          `<span class="badge">Arch: <strong>${srv.architecture}</strong></span>` +
+          `<span class="badge">Kernel: <strong>${srv.kernel}</strong></span>` +
+          `<span class="badge">Host: <strong>${srv.hostname}</strong></span>` +
+          (srv.soc_temp_c !== null && srv.soc_temp_c !== undefined ? `<span class="badge">SoC Temp: <strong>${srv.soc_temp_c} °C</strong></span>` : "");
+
+        document.getElementById("predList").innerHTML = (data.predictions || []).map((p, idx) =>
+          `<div class="pred-item">` +
+          `<div style="display:flex;justify-content:space-between;"><strong>#${idx+1} ${p.label}</strong><span>${p.confidence_pct}%</span></div>` +
+          `<div class="bar-bg"><div class="bar-fg" style="width:${Math.min(100, p.confidence_pct)}%"></div></div>` +
+          `</div>`
+        ).join("");
+        resultBox.style.display = "block";
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = "block";
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Klasifikasi Gambar";
+      }
+    });
+  </script>
+</body>
+</html>

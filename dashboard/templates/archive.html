@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arsip Prediksi — UAS Sesi 3</title>
+  <style>
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:#0f172a; color:#f1f5f9; padding:18px; }
+    .wrap { max-width:960px; margin:0 auto; }
+    .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:16px; margin-top:12px; }
+    a { color:#c084fc; }
+    table { width:100%; border-collapse:collapse; font-size:0.86rem; margin-top:10px; }
+    th, td { text-align:left; padding:8px; border-bottom:1px solid #334155; }
+    th { color:#94a3b8; }
+    .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:0.8rem; background:#0f172a; border:1px solid #334155; margin-right:6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Arsip Riwayat Klasifikasi (Terproteksi Basic Auth)</h1>
+    <p><a href="/">&larr; Kembali ke Halaman Upload</a></p>
+    <div class="card">
+      <div id="summary">Memuat arsip...</div>
+      <table>
+        <thead><tr><th>Waktu (UTC)</th><th>File</th><th>Top-1 Prediksi</th><th>Confidence</th><th>Inferensi</th><th>IP Klien</th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="6" style="color:#94a3b8;">Memuat...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <script>
+    async function loadArchive() {
+      try {
+        const res = await fetch("/api/archive");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        const srv = data.server || {};
+        document.getElementById("summary").innerHTML =
+          `<span class="badge">Total Prediksi: <strong>${data.total_predictions ?? 0}</strong></span>` +
+          `<span class="badge">Edge Arch: <strong>${srv.architecture || "-"}</strong></span>` +
+          `<span class="badge">Kernel: <strong>${srv.kernel || "-"}</strong></span>`;
+        const rows = (data.records || []).map(r =>
+          `<tr><td>${(r.timestamp||"").replace("T"," ").slice(0,19)}</td><td>${r.filename} (${r.file_size_kb} KB)</td><td><strong>${r.top1_label}</strong></td><td>${r.top1_confidence_pct}%</td><td>${r.inference_ms} ms</td><td>${r.client_ip || "-"}</td></tr>`
+        ).join("");
+        document.getElementById("tbody").innerHTML = rows || `<tr><td colspan="6" style="color:#94a3b8;">Arsip masih kosong.</td></tr>`;
+      } catch (e) {
+        document.getElementById("summary").textContent = "Gagal memuat arsip: " + e.message;
+      }
+    }
+    loadArchive();
+  </script>
+</body>
+</html>
