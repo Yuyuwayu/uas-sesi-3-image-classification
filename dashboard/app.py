@@ -2,7 +2,6 @@
 import os
 import platform
 import socket
-from io import BytesIO
 
 import requests
 from flask import Flask, jsonify, render_template, request, Response
@@ -10,29 +9,24 @@ from flask import Flask, jsonify, render_template, request, Response
 app = Flask(__name__)
 
 EDGE_API_URL = os.environ.get("EDGE_API_URL", "http://edge-lb:8080").rstrip("/")
-EDGE_TOKEN = os.environ.get("EDGE_TOKEN", "")
 REQUEST_TIMEOUT = int(os.environ.get("REQUEST_TIMEOUT", "120"))
 
 
-def edge_headers():
-    return {"X-Edge-Token": EDGE_TOKEN}
-
-
 def edge_request(method, path, **kwargs):
-    if not EDGE_TOKEN:
-        return None, (jsonify({"error": "Konfigurasi EDGE_TOKEN belum tersedia."}), 500)
-
     try:
         response = requests.request(
             method,
             f"{EDGE_API_URL}{path}",
-            headers={**edge_headers(), **kwargs.pop("headers", {})},
+            headers=kwargs.pop("headers", {}),
             timeout=REQUEST_TIMEOUT,
             **kwargs,
         )
         return response, None
     except requests.RequestException:
-        return None, (jsonify({"error": "Layanan Edge AI tidak dapat dihubungi."}), 502)
+        return None, (
+            jsonify({"error": "Layanan Edge AI tidak dapat dihubungi."}),
+            502,
+        )
 
 
 @app.get("/")
@@ -91,6 +85,7 @@ def classify():
 @app.get("/api/archive")
 def get_archive():
     response, error = edge_request("GET", "/api/archive")
+
     if error:
         return error
 
@@ -104,6 +99,7 @@ def get_archive():
 @app.post("/api/archive/clear")
 def clear_archive():
     response, error = edge_request("POST", "/api/archive/clear")
+
     if error:
         return error
 
@@ -117,6 +113,7 @@ def clear_archive():
 @app.get("/api/archive/export")
 def export_archive():
     response, error = edge_request("GET", "/api/archive/export")
+
     if error:
         return error
 

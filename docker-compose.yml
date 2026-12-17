@@ -1,12 +1,11 @@
 
 services:
-  edge-ai:
+  edge-ai-1:
     build:
       context: ./edge-ai
-    container_name: edge-ai-local
     environment:
       EDGE_TOKEN: ${EDGE_TOKEN}
-      WORKER_ID: edge-ai-local
+      WORKER_ID: edge-ai-1
       DATA_DIR: /app/data
     volumes:
       - edge-data:/app/data
@@ -14,18 +13,44 @@ services:
       - "5000"
     restart: unless-stopped
 
+  edge-ai-2:
+    build:
+      context: ./edge-ai
+    environment:
+      EDGE_TOKEN: ${EDGE_TOKEN}
+      WORKER_ID: edge-ai-2
+      DATA_DIR: /app/data
+    volumes:
+      - edge-data:/app/data
+    expose:
+      - "5000"
+    restart: unless-stopped
+
+  edge-lb:
+    image: nginx:alpine
+    environment:
+      EDGE_TOKEN: ${EDGE_TOKEN}
+    command: >
+      /bin/sh -c "envsubst '\$${EDGE_TOKEN}' < /etc/nginx/templates/default.conf.template > /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+    expose:
+      - "8080"
+    depends_on:
+      - edge-ai-1
+      - edge-ai-2
+    restart: unless-stopped
+
   dashboard:
     build:
       context: ./dashboard
-    container_name: dashboard-local
     environment:
-      EDGE_API_URL: http://edge-ai:5000
-      EDGE_TOKEN: ${EDGE_TOKEN}
+      EDGE_API_URL: http://edge-lb:8080
       REQUEST_TIMEOUT: "120"
     ports:
       - "8000:8000"
     depends_on:
-      - edge-ai
+      - edge-lb
     restart: unless-stopped
 
 volumes:
