@@ -3,27 +3,47 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Arsip Prediksi — UAS Sesi 3</title>
+  <title>Arsip Prediksi — UAS Sesi 3 HA Cluster</title>
   <style>
-    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:#0f172a; color:#f1f5f9; padding:18px; }
-    .wrap { max-width:960px; margin:0 auto; }
-    .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:16px; margin-top:12px; }
-    a { color:#c084fc; }
-    table { width:100%; border-collapse:collapse; font-size:0.86rem; margin-top:10px; }
-    th, td { text-align:left; padding:8px; border-bottom:1px solid #334155; }
-    th { color:#94a3b8; }
-    .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:0.8rem; background:#0f172a; border:1px solid #334155; margin-right:6px; }
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#a855f7; --ok:#22c55e; --danger:#ef4444; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); padding:18px; }
+    .wrap { max-width:1000px; margin:0 auto; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-top:12px; }
+    a { color:#c084fc; text-decoration:none; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+    button, a.btn { display:inline-block; font-weight:700; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:0.86rem; }
+    .btn-primary { background:#a855f7; color:#fff; }
+    .btn-danger { background:var(--danger); color:#fff; }
+    table { width:100%; border-collapse:collapse; font-size:0.85rem; margin-top:10px; }
+    th, td { text-align:left; padding:8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); }
+    .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:0.8rem; background:#0f172a; border:1px solid var(--border); margin-right:6px; margin-bottom:6px; }
+    .badge strong { color:#c084fc; }
+    .badge.worker strong { color:var(--ok); }
+    #msg { margin-top:10px; font-size:0.9rem; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1>Arsip Riwayat Klasifikasi (Terproteksi Basic Auth)</h1>
-    <p><a href="/">&larr; Kembali ke Halaman Upload</a></p>
+    <h1 style="margin:0 0 6px;">Arsip Riwayat Klasifikasi (Terproteksi Basic Auth)</h1>
+    <p style="margin:0 0 12px;"><a href="/">&larr; Kembali ke Halaman Upload</a></p>
+
     <div class="card">
+      <p style="margin-top:0; color:#cbd5e1;">
+        Halaman <code>/archive</code> beserta endpoint <code>/api/archive</code>, <code>/api/archive/clear</code>,
+        dan <code>/api/archive/export</code> wajib dilindungi dengan <strong>HTTP Basic Auth</strong> pada Nginx Azure.
+      </p>
       <div id="summary">Memuat arsip...</div>
+      <div class="row">
+        <a class="btn btn-primary" href="/api/archive/export">Export Arsip (JSON)</a>
+        <button class="btn-danger" type="button" onclick="clearArchive()">Bersihkan Arsip</button>
+        <button class="btn-primary" type="button" onclick="loadArchive()">Refresh</button>
+      </div>
+      <div id="msg"></div>
       <table>
-        <thead><tr><th>Waktu (UTC)</th><th>File</th><th>Top-1 Prediksi</th><th>Confidence</th><th>Inferensi</th><th>IP Klien</th></tr></thead>
-        <tbody id="tbody"><tr><td colspan="6" style="color:#94a3b8;">Memuat...</td></tr></tbody>
+        <thead><tr><th>Waktu (UTC)</th><th>File</th><th>Top-1 Prediksi</th><th>Confidence</th><th>Inferensi</th><th>Worker</th><th>IP Klien</th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="7" style="color:#94a3b8;">Memuat...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -34,18 +54,42 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         const srv = data.server || {};
+        const wc = data.worker_counts || {};
+        const workerBadges = Object.entries(wc).map(
+          ([k, v]) => `<span class="badge worker">${k}: <strong>${v} req</strong></span>`
+        ).join("");
         document.getElementById("summary").innerHTML =
           `<span class="badge">Total Prediksi: <strong>${data.total_predictions ?? 0}</strong></span>` +
+          `<span class="badge worker">Responder: <strong>${srv.worker_id || srv.hostname || "-"}</strong></span>` +
           `<span class="badge">Edge Arch: <strong>${srv.architecture || "-"}</strong></span>` +
-          `<span class="badge">Kernel: <strong>${srv.kernel || "-"}</strong></span>`;
-        const rows = (data.records || []).map(r =>
-          `<tr><td>${(r.timestamp||"").replace("T"," ").slice(0,19)}</td><td>${r.filename} (${r.file_size_kb} KB)</td><td><strong>${r.top1_label}</strong></td><td>${r.top1_confidence_pct}%</td><td>${r.inference_ms} ms</td><td>${r.client_ip || "-"}</td></tr>`
+          `<span class="badge">Kernel: <strong>${srv.kernel || "-"}</strong></span>` +
+          workerBadges;
+        const rows = (data.records || []).slice(0, 40).map(r =>
+          `<tr><td>${(r.timestamp||"").replace("T"," ").slice(0,19)}</td><td>${r.filename} (${r.file_size_kb} KB)</td><td><strong>${r.top1_label}</strong></td><td>${r.top1_confidence_pct}%</td><td>${r.inference_ms} ms</td><td><strong>${r.handled_by || "-"}</strong></td><td>${r.client_ip || "-"}</td></tr>`
         ).join("");
-        document.getElementById("tbody").innerHTML = rows || `<tr><td colspan="6" style="color:#94a3b8;">Arsip masih kosong.</td></tr>`;
+        document.getElementById("tbody").innerHTML = rows || `<tr><td colspan="7" style="color:#94a3b8;">Arsip masih kosong.</td></tr>`;
       } catch (e) {
         document.getElementById("summary").textContent = "Gagal memuat arsip: " + e.message;
       }
     }
+
+    async function clearArchive() {
+      if (!confirm("Yakin ingin membersihkan seluruh arsip prediksi?")) return;
+      const msg = document.getElementById("msg");
+      msg.textContent = "Membersihkan...";
+      try {
+        const res = await fetch("/api/archive/clear", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        msg.style.color = "#86efac";
+        msg.textContent = data.message || "Arsip berhasil dibersihkan.";
+        loadArchive();
+      } catch (e) {
+        msg.style.color = "#fca5a5";
+        msg.textContent = "Gagal: " + e.message;
+      }
+    }
+
     loadArchive();
   </script>
 </body>

@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UAS Sesi 3 — Edge AI Image Classification</title>
+  <title>UAS Sesi 3 — HA Edge AI Image Classification Cluster</title>
   <style>
-    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#a855f7; }
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#a855f7; --ok:#22c55e; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
-    .wrap { max-width:900px; margin:0 auto; }
+    .wrap { max-width:920px; margin:0 auto; }
     .topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
     a.btn-link { color:#f8fafc; background:#334155; text-decoration:none; padding:8px 12px; border-radius:8px; font-size:0.85rem; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
@@ -18,6 +18,7 @@
     button:disabled { opacity:0.5; cursor:not-allowed; }
     .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:0.8rem; background:#0f172a; border:1px solid var(--border); margin-right:6px; margin-bottom:6px; }
     .badge strong { color:#c084fc; }
+    .badge.worker strong { color:var(--ok); }
     .err { color:#fecaca; background:#450a0a; border:1px solid #991b1b; padding:10px 12px; border-radius:8px; margin-top:12px; display:none; }
     .bar-bg { background:#0f172a; border-radius:6px; height:10px; overflow:hidden; margin-top:4px; }
     .bar-fg { background:var(--accent); height:100%; }
@@ -29,8 +30,8 @@
   <div class="wrap">
     <div class="topbar">
       <div>
-        <h1 style="margin:0; font-size:1.45rem;">Edge AI Image Classification</h1>
-        <p style="margin:4px 0 0; color:#94a3b8; font-size:0.9rem;">UAS Sesi 3 — MobileNetV2 ONNX + Gateway Rate Limiting &amp; Basic Auth</p>
+        <h1 style="margin:0; font-size:1.45rem;">Edge AI Image Classification Cluster</h1>
+        <p style="margin:4px 0 0; color:#94a3b8; font-size:0.9rem;">UAS Sesi 3 — MobileNetV2 ONNX + Multi-Replica Edge &amp; Audited Security Gateway</p>
       </div>
       <a class="btn-link" href="/archive">Arsip Prediksi (Basic Auth)</a>
     </div>
@@ -44,6 +45,7 @@
       <img id="previewImg" class="preview" style="display:none;" alt="Preview Foto" />
       <div id="resultBox" style="display:none; margin-top:14px;">
         <div id="metaBadges"></div>
+        <div id="workerBadges" style="margin-top:4px;"></div>
         <h3 style="margin:12px 0 6px;">Top-3 Prediksi</h3>
         <div id="predList"></div>
       </div>
@@ -72,7 +74,7 @@
       const file = fileInput.files[0];
       if (!file) return;
       submitBtn.disabled = true;
-      submitBtn.textContent = "Mengklasifikasi...";
+      submitBtn.textContent = "Mengklasifikasi di Cluster...";
       try {
         const fd = new FormData();
         fd.append("image", file);
@@ -84,11 +86,17 @@
 
         const srv = data.server || {};
         document.getElementById("metaBadges").innerHTML =
+          `<span class="badge worker">Worker Node: <strong>${srv.worker_id || srv.hostname || "-"}</strong></span>` +
           `<span class="badge">Inferensi: <strong>${data.inference_ms} ms</strong></span>` +
           `<span class="badge">Arch: <strong>${srv.architecture}</strong></span>` +
           `<span class="badge">Kernel: <strong>${srv.kernel}</strong></span>` +
-          `<span class="badge">Host: <strong>${srv.hostname}</strong></span>` +
+          `<span class="badge">Total Prediksi: <strong>${data.total_predictions ?? "-"}</strong></span>` +
           (srv.soc_temp_c !== null && srv.soc_temp_c !== undefined ? `<span class="badge">SoC Temp: <strong>${srv.soc_temp_c} °C</strong></span>` : "");
+
+        const wc = data.worker_counts || {};
+        document.getElementById("workerBadges").innerHTML = Object.entries(wc).map(
+          ([k, v]) => `<span class="badge worker">${k}: <strong>${v} req</strong></span>`
+        ).join("");
 
         document.getElementById("predList").innerHTML = (data.predictions || []).map((p, idx) =>
           `<div class="pred-item">` +
