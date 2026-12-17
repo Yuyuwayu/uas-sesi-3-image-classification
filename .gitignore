@@ -1,0 +1,25 @@
+# Environment dan secrets
+.env
+.env.*
+!.env.example
+
+# Sertifikat dan private keys
+*.pem
+*.key
+*.crt
+*.cert
+
+# Data arsip dan hasil pengujian
+data/
+archive/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# OS dan editor
+.DS_Store
+.vscode/
