@@ -2,6 +2,7 @@
 import os
 import platform
 import socket
+import secrets
 
 import requests
 from flask import Flask, jsonify, render_template, request, Response
@@ -10,6 +11,40 @@ app = Flask(__name__)
 
 EDGE_API_URL = os.environ.get("EDGE_API_URL", "http://edge-lb:8080").rstrip("/")
 REQUEST_TIMEOUT = int(os.environ.get("REQUEST_TIMEOUT", "120"))
+ARCHIVE_USERNAME = os.environ.get("ARCHIVE_USERNAME", "")
+ARCHIVE_PASSWORD = os.environ.get("ARCHIVE_PASSWORD", "")
+
+
+@app.before_request
+def require_archive_auth():
+    protected_paths = {
+        "/archive",
+        "/api/archive",
+        "/api/archive/clear",
+        "/api/archive/export",
+    }
+
+    if request.path not in protected_paths:
+        return None
+
+    auth = request.authorization
+
+    valid = (
+        bool(ARCHIVE_USERNAME)
+        and bool(ARCHIVE_PASSWORD)
+        and auth is not None
+        and secrets.compare_digest(auth.username or "", ARCHIVE_USERNAME)
+        and secrets.compare_digest(auth.password or "", ARCHIVE_PASSWORD)
+    )
+
+    if not valid:
+        return Response(
+            "Autentikasi diperlukan.",
+            401,
+            {"WWW-Authenticate": 'Basic realm="Arsip Prediksi"'},
+        )
+
+    return None
 
 
 def edge_request(method, path, **kwargs):
@@ -130,6 +165,14 @@ def export_archive():
             )
         },
     )
+
+
+@app.after_request
+def add_group_header(response):
+    response.headers["X-UAS-Group"] = (
+        "Kelompok X - 2505110043, 2505110026"
+    )
+    return response
 
 
 if __name__ == "__main__":

@@ -11,6 +11,12 @@ services:
       - edge-data:/app/data
     expose:
       - "5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     restart: unless-stopped
 
   edge-ai-2:
@@ -24,6 +30,12 @@ services:
       - edge-data:/app/data
     expose:
       - "5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     restart: unless-stopped
 
   edge-lb:
@@ -39,6 +51,12 @@ services:
     depends_on:
       - edge-ai-1
       - edge-ai-2
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
 
   dashboard:
@@ -47,10 +65,18 @@ services:
     environment:
       EDGE_API_URL: http://edge-lb:8080
       REQUEST_TIMEOUT: "120"
+      ARCHIVE_USERNAME: ${ARCHIVE_USERNAME}
+      ARCHIVE_PASSWORD: ${ARCHIVE_PASSWORD}
     ports:
       - "8000:8000"
     depends_on:
       - edge-lb
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
 
 volumes:
